@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
-import { groupOrdersByDate, Order } from '@/lib/mockData';
+import { groupOrdersByDate } from '@/lib/mockData';
+import { Order } from '@/types';
 import { getOrders, confirmOrder as confirmOrderAPI, deleteOrder as deleteOrderAPI } from '@/lib/api';
 
 export default function OrdersPage() {

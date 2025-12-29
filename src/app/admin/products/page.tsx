@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { mockProduct, PriceTier } from '@/lib/mockData';
+import { mockProduct } from '@/lib/mockData';
 import { getProduct, updateProduct, createProduct } from '@/lib/api';
 import ImageSlider from '@/components/ImageSlider';
-import { Product } from '@/types';
+import { Product, PriceTier } from '@/types';
 
 export default function ProductsPage() {
   const [product, setProduct] = useState<Product | null>(null);
