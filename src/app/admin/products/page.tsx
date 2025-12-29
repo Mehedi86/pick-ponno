@@ -1,15 +1,55 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { mockProduct, PriceTier } from '@/lib/mockData';
+import { getProduct, updateProduct, createProduct } from '@/lib/api';
 import ImageSlider from '@/components/ImageSlider';
+import { Product } from '@/types';
 
 export default function ProductsPage() {
-  const [product, setProduct] = useState(mockProduct);
+  const [product, setProduct] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [newColor, setNewColor] = useState('');
   const [newTier, setNewTier] = useState({ quantity: 1, price: 0 });
   const [newImageUrl, setNewImageUrl] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    async function fetchProduct() {
+      try {
+        const fetchedProduct = await getProduct();
+        setProduct(fetchedProduct);
+      } catch (error) {
+        console.error('Error fetching product:', error);
+        // Fallback to mock data
+        setProduct(mockProduct);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchProduct();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <div className="text-center py-12">
+          <p className="text-gray-600">Loading product...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="space-y-6">
+        <div className="text-center py-12">
+          <p className="text-gray-600">No product found. Please create a product.</p>
+        </div>
+      </div>
+    );
+  }
 
   const handleAddColor = () => {
     if (newColor.trim() && !product.colors.includes(newColor.trim())) {
@@ -69,11 +109,26 @@ export default function ProductsPage() {
     });
   };
 
-  const handleSave = () => {
-    // In real app, this would call an API
-    console.log('Saving product:', product);
-    setIsEditing(false);
-    alert('Product saved successfully! (This is a mock - no actual save occurred)');
+  const handleSave = async () => {
+    if (!product) return;
+    
+    setSaving(true);
+    try {
+      if (product._id) {
+        await updateProduct(product);
+        alert('Product updated successfully!');
+      } else {
+        const newProduct = await createProduct(product);
+        setProduct(newProduct);
+        alert('Product created successfully!');
+      }
+      setIsEditing(false);
+    } catch (error: any) {
+      console.error('Error saving product:', error);
+      alert(`Failed to save product: ${error.message}`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -392,9 +447,10 @@ export default function ProductsPage() {
         <div className="flex justify-end">
           <button
             onClick={handleSave}
-            className="px-6 py-3 bg-gradient-to-r from-gray-800 via-gray-900 to-black text-white rounded-lg font-semibold hover:from-gray-700 hover:via-gray-800 hover:to-gray-900 transition-all shadow-lg hover:shadow-xl active:scale-95"
+            disabled={saving}
+            className="px-6 py-3 bg-gradient-to-r from-gray-800 via-gray-900 to-black text-white rounded-lg font-semibold hover:from-gray-700 hover:via-gray-800 hover:to-gray-900 transition-all shadow-lg hover:shadow-xl active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Save Changes
+            {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
       )}

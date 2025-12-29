@@ -1,29 +1,84 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { mockProduct, calculatePrice } from '@/lib/mockData';
+import { getProduct, createOrder } from '@/lib/api';
 import OrderForm from '@/components/OrderForm';
 import OrderConfirmation from '@/components/OrderConfirmation';
 import Navigation from '@/components/Navigation';
 import ImageSlider from '@/components/ImageSlider';
+import { Product } from '@/types';
 
 export default function Home() {
-  const [selectedColor, setSelectedColor] = useState(mockProduct.colors[0]);
+  const [product, setProduct] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedColor, setSelectedColor] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [orderData, setOrderData] = useState<any>(null);
 
-  const currentPrice = calculatePrice(quantity, mockProduct.priceTiers);
+  useEffect(() => {
+    async function fetchProduct() {
+      try {
+        const fetchedProduct = await getProduct();
+        setProduct(fetchedProduct);
+        if (fetchedProduct.colors && fetchedProduct.colors.length > 0) {
+          setSelectedColor(fetchedProduct.colors[0]);
+        }
+      } catch (error) {
+        console.error('Error fetching product:', error);
+        // Fallback to mock data
+        setProduct(mockProduct);
+        setSelectedColor(mockProduct.colors[0]);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchProduct();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-gray-600">No product found. Please add a product in the admin panel.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const currentPrice = calculatePrice(quantity, product.priceTiers);
   const pricePerUnit = currentPrice / quantity;
 
-  const handleOrderSubmit = (orderInfo: any) => {
-    setOrderData({
-      ...orderInfo,
-      selectedColor,
-      quantity,
-      totalPrice: currentPrice,
-    });
-    setShowConfirmation(true);
+  const handleOrderSubmit = async (orderInfo: any) => {
+    try {
+      const orderDataToSave = {
+        ...orderInfo,
+        selectedColor,
+        quantity,
+        totalPrice: currentPrice,
+        orderDate: new Date(),
+      };
+      
+      // Save order to database
+      const savedOrder = await createOrder(orderDataToSave);
+      
+      setOrderData(savedOrder);
+      setShowConfirmation(true);
+    } catch (error) {
+      console.error('Error creating order:', error);
+      alert('Failed to create order. Please try again.');
+    }
   };
 
   if (showConfirmation && orderData) {
@@ -37,7 +92,7 @@ export default function Home() {
         {/* Header */}
         <header className="mb-6 sm:mb-8 text-center">
           <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 mb-2">
-            {mockProduct.name}
+            {product.name}
           </h1>
           <p className="text-sm sm:text-base md:text-lg text-gray-600">Premium Quality, Exceptional Comfort</p>
         </header>
@@ -47,10 +102,10 @@ export default function Home() {
             {/* Product Image Slider */}
             <div className="relative">
               <div className="relative">
-                <ImageSlider images={mockProduct.images || [mockProduct.imageUrl]} />
+                <ImageSlider images={product.images || [product.imageUrl]} />
                 {/* Stock Status Badge */}
                 <div className="absolute top-4 right-4 z-20">
-                  {mockProduct.inStock ? (
+                  {product.inStock ? (
                     <span className="bg-green-500 text-white px-4 py-2 rounded-full text-sm font-semibold shadow-lg">
                       In Stock
                     </span>
@@ -62,10 +117,10 @@ export default function Home() {
                 </div>
               </div>
               {/* Optional Countdown */}
-              {mockProduct.stock < 50 && mockProduct.inStock && (
+              {product.stock < 50 && product.inStock && (
                 <div className="mt-4 bg-yellow-50 border border-yellow-200 rounded-lg p-4">
                   <p className="text-sm text-yellow-800">
-                    ⚠️ Limited stock! Only <strong>{mockProduct.stock}</strong> items remaining
+                    ⚠️ Limited stock! Only <strong>{product.stock}</strong> items remaining
                   </p>
                 </div>
               )}
@@ -76,14 +131,14 @@ export default function Home() {
               {/* Product Description */}
               <div>
                 <h2 className="text-xl sm:text-2xl font-semibold text-gray-900 mb-3">Product Details</h2>
-                <p className="text-sm sm:text-base text-gray-700 leading-relaxed">{mockProduct.description}</p>
+                <p className="text-sm sm:text-base text-gray-700 leading-relaxed">{product.description}</p>
               </div>
 
               {/* Available Colors */}
               <div>
                 <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-3">Available Colors</h3>
                 <div className="flex flex-wrap gap-2 sm:gap-3">
-                  {mockProduct.colors.map((color) => (
+                  {product.colors.map((color) => (
                     <button
                       key={color}
                       onClick={() => setSelectedColor(color)}
@@ -130,36 +185,36 @@ export default function Home() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                   <button
                     onClick={() => setQuantity(1)}
-                    disabled={!mockProduct.inStock}
+                    disabled={!product.inStock}
                     className={`px-4 sm:px-6 py-3 sm:py-4 rounded-lg font-semibold text-base sm:text-lg transition-all ${
                       quantity === 1
                         ? 'bg-gradient-to-br from-gray-800 via-gray-900 to-black text-white shadow-xl scale-105 hover:shadow-2xl'
                         : 'bg-white text-gray-900 border-2 border-gray-300 hover:border-gray-900 hover:shadow-md hover:bg-gradient-to-br hover:from-gray-50 hover:to-white'
-                    } ${!mockProduct.inStock ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    } ${!product.inStock ? 'opacity-50 cursor-not-allowed' : ''}`}
                   >
                     1 Piece
                     <div className="text-xs sm:text-sm font-normal mt-1">200 tk</div>
                   </button>
                   <button
                     onClick={() => setQuantity(5)}
-                    disabled={!mockProduct.inStock}
+                    disabled={!product.inStock}
                     className={`px-4 sm:px-6 py-3 sm:py-4 rounded-lg font-semibold text-base sm:text-lg transition-all ${
                       quantity === 5
                         ? 'bg-gradient-to-br from-gray-800 via-gray-900 to-black text-white shadow-xl scale-105 hover:shadow-2xl'
                         : 'bg-white text-gray-900 border-2 border-gray-300 hover:border-gray-900 hover:shadow-md hover:bg-gradient-to-br hover:from-gray-50 hover:to-white'
-                    } ${!mockProduct.inStock ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    } ${!product.inStock ? 'opacity-50 cursor-not-allowed' : ''}`}
                   >
                     5 Pieces
                     <div className="text-xs sm:text-sm font-normal mt-1">900 tk</div>
                   </button>
                   <button
                     onClick={() => setQuantity(10)}
-                    disabled={!mockProduct.inStock}
+                    disabled={!product.inStock}
                     className={`px-4 sm:px-6 py-3 sm:py-4 rounded-lg font-semibold text-base sm:text-lg transition-all ${
                       quantity === 10
                         ? 'bg-gradient-to-br from-gray-800 via-gray-900 to-black text-white shadow-xl scale-105 hover:shadow-2xl'
                         : 'bg-white text-gray-900 border-2 border-gray-300 hover:border-gray-900 hover:shadow-md hover:bg-gradient-to-br hover:from-gray-50 hover:to-white'
-                    } ${!mockProduct.inStock ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    } ${!product.inStock ? 'opacity-50 cursor-not-allowed' : ''}`}
                   >
                     10 Pieces
                     <div className="text-xs sm:text-sm font-normal mt-1">1700 tk</div>
@@ -170,7 +225,7 @@ export default function Home() {
               {/* Order Form */}
               <OrderForm
                 onSubmit={handleOrderSubmit}
-                disabled={!mockProduct.inStock}
+                disabled={!product.inStock}
                 selectedColor={selectedColor}
                 quantity={quantity}
                 totalPrice={currentPrice}

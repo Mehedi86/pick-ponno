@@ -1,13 +1,37 @@
 'use client';
 
-import { mockProduct, mockOrders } from '@/lib/mockData';
+import { useState, useEffect } from 'react';
+import { getProduct, getOrders } from '@/lib/api';
 import Link from 'next/link';
+import { Product, Order } from '@/types';
 
 export default function AdminDashboard() {
-  const totalOrders = mockOrders.length;
-  const confirmedOrders = mockOrders.filter((o) => o.confirmed).length;
-  const pendingOrders = mockOrders.filter((o) => !o.confirmed).length;
-  const totalRevenue = mockOrders
+  const [product, setProduct] = useState<Product | null>(null);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function fetchData() {
+      try {
+        const [fetchedProduct, fetchedOrders] = await Promise.all([
+          getProduct().catch(() => null),
+          getOrders().catch(() => []),
+        ]);
+        setProduct(fetchedProduct);
+        setOrders(fetchedOrders);
+      } catch (error) {
+        console.error('Error fetching dashboard data:', error);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchData();
+  }, []);
+
+  const totalOrders = orders.length;
+  const confirmedOrders = orders.filter((o) => o.confirmed).length;
+  const pendingOrders = orders.filter((o) => !o.confirmed).length;
+  const totalRevenue = orders
     .filter((o) => o.confirmed)
     .reduce((sum, o) => sum + o.totalPrice, 0);
 
@@ -42,15 +66,17 @@ export default function AdminDashboard() {
     },
   ];
 
-  const stockStatus = mockProduct.inStock ? (
-    <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
-      In Stock ({mockProduct.stock} items)
-    </span>
-  ) : (
-    <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800">
-      Out of Stock
-    </span>
-  );
+  const stockStatus = product ? (
+    product.inStock ? (
+      <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
+        In Stock ({product.stock} items)
+      </span>
+    ) : (
+      <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800">
+        Out of Stock
+      </span>
+    )
+  ) : null;
 
   return (
     <div className="space-y-6">
@@ -93,10 +119,10 @@ export default function AdminDashboard() {
         </div>
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
           <div className="flex-1">
-            <h3 className="font-medium text-gray-900 mb-1">{mockProduct.name}</h3>
-            <p className="text-sm text-gray-600">{mockProduct.description.substring(0, 100)}...</p>
+            <h3 className="font-medium text-gray-900 mb-1">{product?.name || 'No product'}</h3>
+            <p className="text-sm text-gray-600">{product?.description.substring(0, 100) || 'No description'}...</p>
           </div>
-          <div className="self-start sm:self-auto sm:ml-auto">{stockStatus}</div>
+          <div className="self-start sm:self-auto sm:ml-auto">{stockStatus || <span className="text-gray-500">No product</span>}</div>
         </div>
       </div>
 
@@ -122,7 +148,20 @@ export default function AdminDashboard() {
               </tr>
             </thead>
             <tbody>
-              {mockOrders.slice(0, 5).map((order) => (
+              {loading ? (
+                <tr>
+                  <td colSpan={4} className="py-3 px-4 text-sm text-gray-600 text-center">
+                    Loading...
+                  </td>
+                </tr>
+              ) : orders.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-3 px-4 text-sm text-gray-600 text-center">
+                    No orders yet
+                  </td>
+                </tr>
+              ) : (
+                orders.slice(0, 5).map((order) => (
                 <tr key={order._id} className="border-b border-gray-100 hover:bg-gray-50">
                   <td className="py-3 px-4 text-sm text-gray-900">{order.customerName}</td>
                   <td className="py-3 px-4 text-sm text-gray-600">
@@ -143,7 +182,8 @@ export default function AdminDashboard() {
                     )}
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>

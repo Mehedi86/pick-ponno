@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { mockOrders, groupOrdersByDate, Order } from '@/lib/mockData';
+import { useState, useMemo, useEffect } from 'react';
+import { groupOrdersByDate, Order } from '@/lib/mockData';
+import { getOrders, confirmOrder as confirmOrderAPI, deleteOrder as deleteOrderAPI } from '@/lib/api';
 
 export default function OrdersPage() {
   // Get today's date in YYYY-MM-DD format for default filter
@@ -10,52 +11,46 @@ export default function OrdersPage() {
     return today.toISOString().split('T')[0];
   };
 
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [orderIdFilter, setOrderIdFilter] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'confirmed'>('all');
-  const [filterDate, setFilterDate] = useState<string>(getTodayDate());
+  const [filterDate, setFilterDate] = useState<string>(''); // Empty by default to show all orders
   const [sortBy, setSortBy] = useState<'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc'>('date-desc');
+
+  // Fetch orders from API
+  useEffect(() => {
+    async function fetchOrders() {
+      setLoading(true);
+      try {
+        // Build filters - only include non-empty/non-default values
+        const filters: any = {};
+        if (filterDate && filterDate.trim()) filters.date = filterDate;
+        if (filterStatus && filterStatus !== 'all') filters.status = filterStatus;
+        if (searchQuery && searchQuery.trim()) filters.search = searchQuery;
+        if (orderIdFilter && orderIdFilter.trim()) filters.orderId = orderIdFilter;
+        
+        // Call getOrders with filters only if any exist, otherwise get all orders
+        const fetchedOrders = await getOrders(Object.keys(filters).length > 0 ? filters : undefined);
+        console.log('Fetched orders from API:', fetchedOrders.length, 'orders', fetchedOrders);
+        setOrders(fetchedOrders || []);
+      } catch (error) {
+        console.error('Error fetching orders:', error);
+        setOrders([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchOrders();
+  }, [filterDate, filterStatus, searchQuery, orderIdFilter]);
 
   // Filter and sort orders
   const filteredAndSortedOrders = useMemo(() => {
-    let filtered = [...mockOrders];
+    let filtered = [...orders];
 
-    // Apply date filter (show only orders from selected date)
-    if (filterDate) {
-      const selectedDate = new Date(filterDate);
-      selectedDate.setHours(0, 0, 0, 0);
-      
-      filtered = filtered.filter((order) => {
-        const orderDate = new Date(order.orderDate);
-        orderDate.setHours(0, 0, 0, 0);
-        return orderDate.getTime() === selectedDate.getTime();
-      });
-    }
-
-    // Apply order ID filter
-    if (orderIdFilter.trim()) {
-      const orderId = orderIdFilter.trim().toLowerCase();
-      filtered = filtered.filter((order) =>
-        order._id?.toLowerCase().includes(orderId)
-      );
-    }
-
-    // Apply search filter (name/email)
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (order) =>
-          order.customerName.toLowerCase().includes(query) ||
-          order.email.toLowerCase().includes(query)
-      );
-    }
-
-    // Apply status filter
-    if (filterStatus !== 'all') {
-      filtered = filtered.filter((order) =>
-        filterStatus === 'confirmed' ? order.confirmed : !order.confirmed
-      );
-    }
+    // Note: Most filtering is done on the server side via API
+    // Client-side filtering is only for additional refinement if needed
 
     // Apply sorting
     filtered.sort((a, b) => {
@@ -74,24 +69,73 @@ export default function OrdersPage() {
     });
 
     return filtered;
-  }, [searchQuery, orderIdFilter, filterStatus, filterDate, sortBy]);
+  }, [orders, sortBy]);
 
   // Group orders by date
   const groupedOrders = useMemo(() => {
-    return groupOrdersByDate(filteredAndSortedOrders);
+    if (!filteredAndSortedOrders || filteredAndSortedOrders.length === 0) {
+      console.log('No orders to group');
+      return [];
+    }
+    try {
+      const grouped = groupOrdersByDate(filteredAndSortedOrders);
+      console.log('Grouped orders:', grouped.length, 'groups with', filteredAndSortedOrders.length, 'total orders');
+      return grouped;
+    } catch (error) {
+      console.error('Error grouping orders:', error, filteredAndSortedOrders);
+      // Return orders in a single group if grouping fails
+      return [{
+        date: 'All Orders',
+        orders: filteredAndSortedOrders
+      }];
+    }
   }, [filteredAndSortedOrders]);
 
-  const handleConfirmOrder = (orderId: string) => {
-    // In real app, this would call an API
-    console.log('Confirming order:', orderId);
-    alert('Order confirmed! (This is a mock - no actual update occurred)');
+  const refreshOrders = async () => {
+    try {
+      // Build filters - only include non-empty/non-default values
+      const filters: any = {};
+      if (filterDate && filterDate.trim()) filters.date = filterDate;
+      if (filterStatus && filterStatus !== 'all') filters.status = filterStatus;
+      if (searchQuery && searchQuery.trim()) filters.search = searchQuery;
+      if (orderIdFilter && orderIdFilter.trim()) filters.orderId = orderIdFilter;
+      
+      // Call getOrders with filters only if any exist, otherwise get all orders
+      const fetchedOrders = await getOrders(Object.keys(filters).length > 0 ? filters : undefined);
+      setOrders(fetchedOrders || []);
+    } catch (error) {
+      console.error('Error refreshing orders:', error);
+    }
   };
 
-  const handleDeleteOrder = (orderId: string) => {
-      if (confirm('Are you sure you want to delete this order?')) {
-        // In real app, this would call an API
-        console.log('Deleting order:', orderId);
-        alert('Order deleted! (This is a mock - no actual deletion occurred)');
+  const handleConfirmOrder = async (orderId: string) => {
+    if (!orderId) {
+      alert('Order ID is missing');
+      return;
+    }
+    
+    try {
+      console.log('Confirming order:', orderId);
+      const confirmedOrder = await confirmOrderAPI(orderId);
+      console.log('Order confirmed:', confirmedOrder);
+      await refreshOrders();
+      alert('Order confirmed successfully!');
+    } catch (error: any) {
+      console.error('Error confirming order:', error);
+      alert(`Failed to confirm order: ${error.message || 'Unknown error'}`);
+    }
+  };
+
+  const handleDeleteOrder = async (orderId: string) => {
+    if (confirm('Are you sure you want to delete this order?')) {
+      try {
+        await deleteOrderAPI(orderId);
+        await refreshOrders();
+        alert('Order deleted successfully!');
+      } catch (error: any) {
+        console.error('Error deleting order:', error);
+        alert(`Failed to delete order: ${error.message}`);
+      }
     }
   };
 
@@ -177,12 +221,20 @@ export default function OrdersPage() {
               onChange={(e) => setFilterDate(e.target.value)}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900 text-neutral-950 placeholder:text-neutral-400"
             />
-            <button
-              onClick={() => setFilterDate(getTodayDate())}
-              className="mt-2 text-xs text-gray-600 hover:text-gray-900 underline"
-            >
-              Show Today
-            </button>
+            <div className="mt-2 flex gap-2">
+              <button
+                onClick={() => setFilterDate('')}
+                className="text-xs text-gray-600 hover:text-gray-900 underline"
+              >
+                Show All
+              </button>
+              <button
+                onClick={() => setFilterDate(getTodayDate())}
+                className="text-xs text-gray-600 hover:text-gray-900 underline"
+              >
+                Show Today
+              </button>
+            </div>
           </div>
 
           {/* Order ID Filter */}
@@ -248,7 +300,11 @@ export default function OrdersPage() {
 
       {/* Orders List Grouped by Date */}
       <div className="space-y-6">
-        {groupedOrders.length === 0 ? (
+        {loading ? (
+          <div className="bg-white rounded-lg shadow-sm p-12 text-center">
+            <p className="text-gray-600 text-lg">Loading orders...</p>
+          </div>
+        ) : groupedOrders.length === 0 ? (
           <div className="bg-white rounded-lg shadow-sm p-12 text-center">
             <p className="text-gray-600 text-lg">No orders found matching your criteria.</p>
           </div>
@@ -277,7 +333,7 @@ export default function OrdersPage() {
                             <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-1">
                               <h3 className="font-semibold text-gray-900">{order.customerName}</h3>
                               <span className="text-xs text-gray-500 font-mono bg-gray-100 px-2 py-0.5 rounded w-fit">
-                                ID: {order._id}
+                                ID: {String(order._id || '')}
                               </span>
                             </div>
                             <p className="text-sm text-gray-600 break-all">{order.email}</p>
@@ -320,14 +376,14 @@ export default function OrdersPage() {
                         <div className="flex gap-2 w-full sm:w-auto">
                           {!order.confirmed && (
                             <button
-                              onClick={() => handleConfirmOrder(order._id || '')}
+                              onClick={() => handleConfirmOrder(String(order._id || ''))}
                               className="flex-1 sm:flex-none px-3 sm:px-4 py-2 bg-gradient-to-r from-green-500 via-green-600 to-green-700 text-white rounded-lg text-xs sm:text-sm font-semibold hover:from-green-600 hover:via-green-700 hover:to-green-800 transition-all shadow-md hover:shadow-lg active:scale-95"
                             >
                               Confirm
                             </button>
                           )}
                           <button
-                            onClick={() => handleDeleteOrder(order._id || '')}
+                            onClick={() => handleDeleteOrder(String(order._id || ''))}
                             className="flex-1 sm:flex-none px-3 sm:px-4 py-2 bg-gradient-to-r from-red-500 via-red-600 to-red-700 text-white rounded-lg text-xs sm:text-sm font-semibold hover:from-red-600 hover:via-red-700 hover:to-red-800 transition-all shadow-md hover:shadow-lg active:scale-95"
                           >
                             Delete
