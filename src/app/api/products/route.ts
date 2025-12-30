@@ -15,11 +15,25 @@ export async function GET(request: NextRequest) {
       if (!product) {
         return NextResponse.json({ error: 'Product not found' }, { status: 404 });
       }
-      return NextResponse.json(product);
+      // Convert MongoDB document to plain object
+      const productObj = product.toObject();
+      // Ensure images array is properly set
+      if (productObj.images && productObj.images.length > 0 && !productObj.imageUrl) {
+        productObj.imageUrl = productObj.images[0];
+      }
+      return NextResponse.json(productObj);
     }
 
     const products = await Product.find().sort({ createdAt: -1 });
-    return NextResponse.json(products);
+    // Convert MongoDB documents to plain objects
+    return NextResponse.json(products.map(product => {
+      const productObj = product.toObject();
+      // Ensure images array is properly set
+      if (productObj.images && productObj.images.length > 0 && !productObj.imageUrl) {
+        productObj.imageUrl = productObj.images[0];
+      }
+      return productObj;
+    }));
   } catch (error) {
     console.error('Error fetching products:', error);
     return NextResponse.json(
@@ -35,10 +49,15 @@ export async function POST(request: NextRequest) {
     await connectDB();
     
     const body = await request.json();
+    // Ensure imageUrl is set from images array if not provided
+    if (body.images && body.images.length > 0 && !body.imageUrl) {
+      body.imageUrl = body.images[0];
+    }
     const product = new Product(body);
     await product.save();
 
-    return NextResponse.json(product, { status: 201 });
+    const productObj = product.toObject();
+    return NextResponse.json(productObj, { status: 201 });
   } catch (error: any) {
     console.error('Error creating product:', error);
     return NextResponse.json(
@@ -60,6 +79,11 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Product ID is required' }, { status: 400 });
     }
 
+    // Ensure imageUrl is set from images array if not provided
+    if (updateData.images && updateData.images.length > 0 && !updateData.imageUrl) {
+      updateData.imageUrl = updateData.images[0];
+    }
+
     const product = await Product.findByIdAndUpdate(
       _id,
       updateData,
@@ -70,7 +94,8 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
 
-    return NextResponse.json(product);
+    const productObj = product.toObject();
+    return NextResponse.json(productObj);
   } catch (error: any) {
     console.error('Error updating product:', error);
     return NextResponse.json(

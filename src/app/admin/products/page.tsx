@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { mockProduct } from '@/lib/mockData';
 import { getProduct, updateProduct, createProduct } from '@/lib/api';
 import ImageSlider from '@/components/ImageSlider';
 import { Product, PriceTier } from '@/types';
@@ -19,11 +18,12 @@ export default function ProductsPage() {
     async function fetchProduct() {
       try {
         const fetchedProduct = await getProduct();
-        setProduct(fetchedProduct);
+        if (fetchedProduct) {
+          setProduct(fetchedProduct);
+        }
       } catch (error) {
         console.error('Error fetching product:', error);
-        // Fallback to mock data
-        setProduct(mockProduct);
+        // Don't use mock data - show empty state instead
       } finally {
         setLoading(false);
       }
@@ -114,11 +114,20 @@ export default function ProductsPage() {
     
     setSaving(true);
     try {
-      if (product._id) {
-        await updateProduct(product);
+      // Ensure imageUrl is set from images array if images exist
+      const productToSave = {
+        ...product,
+        imageUrl: product.images && product.images.length > 0 
+          ? product.images[0] 
+          : (product.imageUrl || ''),
+      };
+      
+      if (productToSave._id) {
+        const updatedProduct = await updateProduct(productToSave);
+        setProduct(updatedProduct);
         alert('Product updated successfully!');
       } else {
-        const newProduct = await createProduct(product);
+        const newProduct = await createProduct(productToSave);
         setProduct(newProduct);
         alert('Product created successfully!');
       }

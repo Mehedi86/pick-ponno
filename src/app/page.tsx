@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { mockProduct, calculatePrice } from '@/lib/mockData';
+import { calculatePrice } from '@/lib/mockData';
 import { getProduct, createOrder } from '@/lib/api';
 import OrderForm from '@/components/OrderForm';
 import OrderConfirmation from '@/components/OrderConfirmation';
@@ -21,15 +21,15 @@ export default function Home() {
     async function fetchProduct() {
       try {
         const fetchedProduct = await getProduct();
-        setProduct(fetchedProduct);
-        if (fetchedProduct.colors && fetchedProduct.colors.length > 0) {
-          setSelectedColor(fetchedProduct.colors[0]);
+        if (fetchedProduct) {
+          setProduct(fetchedProduct);
+          if (fetchedProduct.colors && fetchedProduct.colors.length > 0) {
+            setSelectedColor(fetchedProduct.colors[0]);
+          }
         }
       } catch (error) {
         console.error('Error fetching product:', error);
-        // Fallback to mock data
-        setProduct(mockProduct);
-        setSelectedColor(mockProduct.colors[0]);
+        // Don't use mock data - show error state instead
       } finally {
         setLoading(false);
       }
@@ -102,7 +102,11 @@ export default function Home() {
             {/* Product Image Slider */}
             <div className="relative">
               <div className="relative">
-                <ImageSlider images={product.images || [product.imageUrl]} />
+                <ImageSlider images={
+                  product.images && product.images.length > 0 
+                    ? product.images 
+                    : (product.imageUrl ? [product.imageUrl] : [])
+                } />
                 {/* Stock Status Badge */}
                 <div className="absolute top-4 right-4 z-20">
                   {product.inStock ? (
